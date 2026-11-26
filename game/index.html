@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skylark Ridge Run — a flight game</title>
+<style>
+  :root {
+    --panel: rgba(8, 18, 32, 0.72);
+    --panel-line: rgba(140, 200, 255, 0.35);
+    --ink: #eaf6ff;
+    --dim: #9fc6e8;
+    --amber: #ffb02e;
+    --green: #7be495;
+    --red: #ff6b5e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #0a1420; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .hud { position: fixed; z-index: 5; pointer-events: none; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-line);
+    border-radius: 10px;
+    box-shadow: 0 0 18px rgba(60, 160, 255, 0.25), inset 0 0 24px rgba(60, 160, 255, 0.08);
+    backdrop-filter: blur(2px);
+  }
+  #hud-top {
+    top: 14px; left: 14px; right: 14px;
+    display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap;
+  }
+  .gauge { padding: 8px 14px; min-width: 104px; }
+  .gauge .label { font-size: 10px; letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; }
+  .gauge .value { font-size: 24px; font-weight: 700; line-height: 1.1; color: var(--ink); text-shadow: 0 0 12px rgba(120, 200, 255, 0.8); }
+  .gauge .value small { font-size: 13px; color: var(--dim); font-weight: 600; }
+  .gauge.wide { flex: 1 1 auto; min-width: 170px; }
+  .gauge .sub { font-size: 12px; color: var(--dim); margin-top: 2px; }
+  .bar { height: 9px; border-radius: 5px; background: rgba(255,255,255,0.14); overflow: hidden; margin-top: 5px; }
+  .bar > div { height: 100%; border-radius: 5px; transition: width 0.2s; }
+  #hud-fuel { background: linear-gradient(90deg, #37b6ff, #7be495); }
+  #hud-hull { background: linear-gradient(90deg, #ffb02e, #7be495); }
+  #hud-fuel.low, #hud-hull.low { background: linear-gradient(90deg, #ff6b5e, #ff9a3d); }
+  #hud-score { color: var(--amber); }
+
+  #hud-next {
+    top: 96px; left: 50%; transform: translateX(-50%);
+    padding: 6px 16px; font-size: 14px; font-weight: 600; letter-spacing: 0.04em;
+    color: var(--ink); white-space: nowrap;
+  }
+  #banner {
+    top: 150px; left: 50%; transform: translateX(-50%);
+    padding: 10px 22px; font-size: 19px; font-weight: 700; letter-spacing: 0.03em;
+    color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,0.6); white-space: nowrap;
+  }
+  #hud-help {
+    bottom: 12px; left: 14px; padding: 8px 12px; font-size: 12px; line-height: 1.55; color: var(--dim);
+  }
+  #hud-help b { color: var(--ink); }
+  #hud-mission-box { bottom: 12px; right: 14px; padding: 8px 14px; text-align: right; }
+  #hud-mission-box .label { font-size: 10px; letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; }
+  #hud-mission { font-size: 16px; font-weight: 700; }
+
+  .overlay {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, rgba(6, 14, 26, 0.25) 0%, rgba(6, 14, 26, 0.72) 100%);
+    cursor: pointer;
+  }
+  .card {
+    max-width: 620px; margin: 20px; padding: 34px 40px; text-align: center;
+    background: rgba(8, 18, 32, 0.82);
+    border: 1px solid var(--panel-line); border-radius: 16px;
+    box-shadow: 0 0 40px rgba(60, 160, 255, 0.3);
+  }
+  .card h1 { font-size: 44px; letter-spacing: 0.02em; line-height: 1.05; text-shadow: 0 0 24px rgba(120, 200, 255, 0.7); }
+  .card h1 span { color: var(--amber); }
+  .card h2 { font-size: 34px; text-shadow: 0 0 24px rgba(120, 200, 255, 0.7); }
+  .card p { margin-top: 12px; font-size: 15px; line-height: 1.6; color: #cfe6f7; }
+  .card .controls { margin-top: 16px; font-size: 14px; line-height: 1.9; color: var(--dim); }
+  .card .controls b { color: var(--ink); background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25); border-radius: 5px; padding: 1px 8px; }
+  .card .go { margin-top: 20px; font-size: 18px; font-weight: 700; color: var(--amber); animation: pulse 1.6s ease-in-out infinite; }
+  .card button {
+    margin-top: 18px; padding: 12px 28px; font-size: 16px; font-weight: 700; cursor: pointer;
+    color: #081220; background: var(--amber); border: none; border-radius: 10px;
+  }
+  .card button:hover { filter: brightness(1.1); }
+  #end-score { margin-top: 8px; font-size: 24px; font-weight: 800; color: var(--amber); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud-top" class="hud">
+  <div class="gauge panel"><div class="label">Altitude</div><div class="value" id="hud-alt">0 m</div></div>
+  <div class="gauge panel"><div class="label">Speed</div><div class="value"><span id="hud-spd">0</span> <small>km/h</small></div></div>
+  <div class="gauge panel"><div class="label">Heading</div><div class="value" id="hud-hdg">090°</div></div>
+  <div class="gauge panel wide"><div class="label">Fuel</div><div class="bar"><div id="hud-fuel" style="width:100%"></div></div><div class="label" style="margin-top:6px">Hull</div><div class="bar"><div id="hud-hull" style="width:100%"></div></div></div>
+  <div class="gauge panel"><div class="label">Score</div><div class="value" id="hud-score">0</div><div class="sub" id="hud-rings">0/6 rings</div></div>
+</div>
+
+<div id="hud-next" class="hud panel hidden"></div>
+<div id="banner" class="hud panel hidden"></div>
+
+<div id="hud-help" class="hud panel">
+  <b>↑/↓</b> pitch &nbsp; <b>←/→</b> bank &nbsp; <b>Shift</b> throttle &nbsp; <b>Space</b> boost<br>
+  Mouse steers too &nbsp;·&nbsp; <b>P</b> pause &nbsp; <b>M</b> mute &nbsp; <b>R</b> restart
+</div>
+<div id="hud-mission-box" class="hud panel">
+  <div class="label">Sortie</div>
+  <div id="hud-mission">1/3 · Dawn Patrol</div>
+  <div class="sub" id="hud-wind" style="font-size:12px;color:var(--dim)">· wind 15%</div>
+</div>
+
+<div id="title-screen" class="overlay">
+  <div class="card">
+    <h1>SKYLARK<br><span>RIDGE RUN</span></h1>
+    <p>Fly the little red prop-plane through the amber rings of the valley,
+       grab stars, dodge balloons and birds, and bring her home on the strip —
+       three sorties, rising wind, one valley that does not forgive the ground.</p>
+    <div class="controls">
+      <b>↑ / ↓</b> climb &amp; dive &nbsp;·&nbsp; <b>← / →</b> bank &amp; turn<br>
+      <b>Shift</b> throttle up &nbsp;·&nbsp; <b>Ctrl</b> throttle down &nbsp;·&nbsp; <b>Space</b> boost<br>
+      Mouse steers as well — point where you want to go.<br>
+      Land on the runway at the end of each sortie for a +1000 bonus.
+    </div>
+    <div class="go">Press ENTER or click to fly</div>
+  </div>
+</div>
+
+<div id="end-screen" class="overlay hidden">
+  <div class="card">
+    <h2 id="end-title">All sorties complete!</h2>
+    <p id="end-sub"></p>
+    <div id="end-score">Score 0</div>
+    <button id="restart-btn" type="button">Fly again</button>
+    <div class="go" style="font-size:14px">or press ENTER</div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
